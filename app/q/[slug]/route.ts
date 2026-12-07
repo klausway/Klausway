@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { defaultQrCodes } from "@/lib/qr";
+import { defaultQrCodes, isVCardDestination, qrCardPath } from "@/lib/qr";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,10 @@ export async function GET(
         where: { id: code.id },
         data: { scanCount: { increment: 1 }, lastScannedAt: new Date() },
       });
-      return redirectTo(code.destination, request);
+      return redirectTo(
+        isVCardDestination(code.destination) ? qrCardPath(code.slug) : code.destination,
+        request,
+      );
     }
   } catch (error) {
     console.error("[qr redirect]", error);

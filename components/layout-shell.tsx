@@ -7,9 +7,9 @@ import { ScrollProgressClient } from "@/components/scroll-progress-client";
 
 export function LayoutShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isAdmin = pathname?.startsWith("/admin");
+  const isBare = pathname?.startsWith("/admin") || pathname?.startsWith("/q/");
 
-  if (isAdmin) {
+  if (isBare) {
     return <>{children}</>;
   }
 

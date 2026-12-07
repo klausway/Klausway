@@ -2,10 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { Copy, Download, Pencil, Plus, Trash2 } from "lucide-react";
-import { AdminButton, AdminField, EmptyState } from "@/components/admin/admin-ui";
+import { Contact, Copy, Download, Link2, Pencil, Plus, Trash2 } from "lucide-react";
+import { AdminButton, AdminField, AdminTextarea, EmptyState } from "@/components/admin/admin-ui";
 import { apiUrl } from "@/lib/api-path";
-import { qrShortUrl } from "@/lib/qr";
+import {
+  emptyVCard,
+  qrShortUrl,
+  readVCard,
+  vCardDisplayName,
+  type QrType,
+  type VCard,
+} from "@/lib/qr";
 import { cn } from "@/lib/utils";
 
 type QrRecord = {
@@ -21,18 +28,55 @@ type QrRecord = {
 
 type QrDraft = {
   id?: string;
+  type: QrType;
   slug: string;
   name: string;
   destination: string;
+  vcard: VCard;
   active: boolean;
 };
 
+const DEFAULT_LINK_DESTINATION = "/contact/?utm_source=qr&utm_medium=print&utm_campaign=";
+
 const emptyDraft = (): QrDraft => ({
+  type: "link",
   slug: "",
   name: "",
-  destination: "/contact/?utm_source=qr&utm_medium=print&utm_campaign=",
+  destination: DEFAULT_LINK_DESTINATION,
+  vcard: emptyVCard(),
   active: true,
 });
+
+function draftFromRecord(code: QrRecord): QrDraft {
+  const vcard = readVCard(code.destination);
+  return {
+    id: code.id,
+    type: vcard ? "vcard" : "link",
+    slug: code.slug,
+    name: code.name,
+    destination: vcard ? DEFAULT_LINK_DESTINATION : code.destination,
+    vcard: vcard ?? emptyVCard(),
+    active: code.active,
+  };
+}
+
+function destinationLabel(code: QrRecord) {
+  const card = readVCard(code.destination);
+  if (!card) return `→ ${code.destination}`;
+  const summary = [vCardDisplayName(card), card.mobile || card.phone, card.email].filter(Boolean);
+  return `vCard → ${summary.join(" · ")}`;
+}
+
+const VCARD_FORM: { field: keyof VCard; label: string; type?: string; placeholder?: string }[] = [
+  { field: "firstName", label: "First name" },
+  { field: "lastName", label: "Last name" },
+  { field: "title", label: "Job title", placeholder: "Co-Founder & CEO" },
+  { field: "organization", label: "Company" },
+  { field: "mobile", label: "Mobile", type: "tel", placeholder: "+1 860 555 0123" },
+  { field: "phone", label: "Office phone", type: "tel", placeholder: "(860) 400-0758" },
+  { field: "email", label: "Email", type: "email" },
+  { field: "website", label: "Website", type: "url" },
+];
 
 const QR_OPTIONS = { margin: 2, errorCorrectionLevel: "M" as const };
 
@@ -177,7 +221,8 @@ export function QrCodesPanel({
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">QR Codes</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Dynamic QR codes — the printed code stays the same, change where it goes any time.
+            Dynamic QR codes for links and vCard contacts — the printed code stays the same,
+            change where it goes or the contact details any time.
           </p>
         </div>
         {!draft ? (
@@ -194,9 +239,36 @@ export function QrCodesPanel({
           className="grid gap-6 rounded-2xl border border-black/10 bg-black/[0.02] p-5 md:grid-cols-[minmax(0,1fr)_220px]"
         >
           <div className="space-y-4">
+            <div className="inline-flex rounded-xl border border-black/10 bg-background p-1">
+              {(
+                [
+                  { type: "link", label: "Link", icon: Link2 },
+                  { type: "vcard", label: "vCard contact", icon: Contact },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.type}
+                  type="button"
+                  onClick={() => setDraft({ ...draft, type: option.type })}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+                    draft.type === option.type
+                      ? "bg-brand-600 text-white"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <option.icon className="h-4 w-4" />
+                  {option.label}
+                </button>
+              ))}
+            </div>
             <AdminField
               label="Name"
-              hint="Internal label, e.g. Trade show flyer"
+              hint={
+                draft.type === "vcard"
+                  ? "Internal label, e.g. Jim business card"
+                  : "Internal label, e.g. Trade show flyer"
+              }
               value={draft.name}
               onChange={(v) => setDraft({ ...draft, name: v })}
             />
@@ -213,12 +285,49 @@ export function QrCodesPanel({
                 “{originalSlug}” will stop working.
               </p>
             ) : null}
-            <AdminField
-              label="Destination"
-              hint="Site path like /contact/?utm_source=qr… or a full https:// URL"
-              value={draft.destination}
-              onChange={(v) => setDraft({ ...draft, destination: v })}
-            />
+            {draft.type === "vcard" ? (
+              <div className="space-y-4 rounded-xl border border-black/10 bg-background/60 p-4">
+                <p className="text-xs text-muted-foreground">
+                  Scanning opens a contact card with a Save contact button. Edit these details any
+                  time — printed codes pick up the change.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {VCARD_FORM.map((input) => (
+                    <AdminField
+                      key={input.field}
+                      label={input.label}
+                      type={input.type}
+                      required={false}
+                      placeholder={input.placeholder}
+                      value={draft.vcard[input.field]}
+                      onChange={(v) =>
+                        setDraft({ ...draft, vcard: { ...draft.vcard, [input.field]: v } })
+                      }
+                    />
+                  ))}
+                </div>
+                <AdminField
+                  label="Address"
+                  required={false}
+                  placeholder="29 Northridge Drive, North Windham, CT 06256"
+                  value={draft.vcard.address}
+                  onChange={(v) => setDraft({ ...draft, vcard: { ...draft.vcard, address: v } })}
+                />
+                <AdminTextarea
+                  label="Note"
+                  rows={2}
+                  value={draft.vcard.note}
+                  onChange={(v) => setDraft({ ...draft, vcard: { ...draft.vcard, note: v } })}
+                />
+              </div>
+            ) : (
+              <AdminField
+                label="Destination"
+                hint="Site path like /contact/?utm_source=qr… or a full https:// URL"
+                value={draft.destination}
+                onChange={(v) => setDraft({ ...draft, destination: v })}
+              />
+            )}
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -278,7 +387,7 @@ export function QrCodesPanel({
                 </span>
               </div>
               <p className="truncate font-mono text-xs text-brand-700">{qrShortUrl(code.slug)}</p>
-              <p className="truncate text-xs text-muted-foreground">→ {code.destination}</p>
+              <p className="truncate text-xs text-muted-foreground">{destinationLabel(code)}</p>
               <p className="text-xs text-muted-foreground">
                 <span className="font-semibold tabular-nums text-foreground">{code.scanCount}</span>{" "}
                 scans
@@ -306,15 +415,7 @@ export function QrCodesPanel({
               <AdminButton
                 variant="secondary"
                 className="px-3 py-2 text-xs"
-                onClick={() =>
-                  setDraft({
-                    id: code.id,
-                    slug: code.slug,
-                    name: code.name,
-                    destination: code.destination,
-                    active: code.active,
-                  })
-                }
+                onClick={() => setDraft(draftFromRecord(code))}
               >
                 <Pencil className="h-3.5 w-3.5" />
                 Edit
