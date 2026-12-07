@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { Contact, Copy, Download, Link2, Pencil, Plus, Trash2 } from "lucide-react";
+import { Contact, Copy, Download, Link2, Pencil, Plus, Trash2, WifiOff } from "lucide-react";
 import { AdminButton, AdminField, AdminTextarea, EmptyState } from "@/components/admin/admin-ui";
 import { apiUrl } from "@/lib/api-path";
 import {
+  buildVCardFile,
   emptyVCard,
   qrShortUrl,
   readVCard,
@@ -91,15 +92,15 @@ function triggerDownload(href: string, filename: string) {
   link.click();
 }
 
-async function downloadPng(slug: string) {
-  const dataUrl = await QRCode.toDataURL(qrShortUrl(slug), { ...QR_OPTIONS, width: 1024 });
-  triggerDownload(dataUrl, `klausway-qr-${slug}.png`);
+async function downloadPng(content: string, filename: string) {
+  const dataUrl = await QRCode.toDataURL(content, { ...QR_OPTIONS, width: 1024 });
+  triggerDownload(dataUrl, `${filename}.png`);
 }
 
-async function downloadSvg(slug: string) {
-  const svg = await QRCode.toString(qrShortUrl(slug), { ...QR_OPTIONS, type: "svg" });
+async function downloadSvg(content: string, filename: string) {
+  const svg = await QRCode.toString(content, { ...QR_OPTIONS, type: "svg" });
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-  triggerDownload(url, `klausway-qr-${slug}.svg`);
+  triggerDownload(url, `${filename}.svg`);
   URL.revokeObjectURL(url);
 }
 
@@ -374,66 +375,99 @@ export function QrCodesPanel({
       ) : null}
 
       <ul className="space-y-3">
-        {codes.map((code) => (
-          <li
-            key={code.id}
-            className="flex flex-col gap-4 rounded-2xl border border-black/10 bg-card/40 p-4 sm:flex-row sm:items-center"
-          >
-            <QrPreview slug={code.slug} className="w-28 shrink-0" />
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="font-medium">{code.name}</p>
-                <span
-                  className={cn(
-                    "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-                    code.active
-                      ? "bg-lime-500/15 text-lime-700"
-                      : "bg-black/[0.05] text-muted-foreground",
-                  )}
-                >
-                  {code.active ? "Active" : "Paused"}
-                </span>
+        {codes.map((code) => {
+          const card = readVCard(code.destination);
+          return (
+            <li
+              key={code.id}
+              className="flex flex-col gap-4 rounded-2xl border border-black/10 bg-card/40 p-4 sm:flex-row sm:items-center"
+            >
+              <QrPreview slug={code.slug} className="w-28 shrink-0" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium">{code.name}</p>
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                      code.active
+                        ? "bg-lime-500/15 text-lime-700"
+                        : "bg-black/[0.05] text-muted-foreground",
+                    )}
+                  >
+                    {code.active ? "Active" : "Paused"}
+                  </span>
+                </div>
+                <p className="truncate font-mono text-xs text-brand-700">{qrShortUrl(code.slug)}</p>
+                <p className="truncate text-xs text-muted-foreground">{destinationLabel(code)}</p>
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-semibold tabular-nums text-foreground">{code.scanCount}</span>{" "}
+                  scans
+                  {code.lastScannedAt
+                    ? ` · last ${new Date(code.lastScannedAt).toLocaleString("en-US", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}`
+                    : ""}
+                </p>
               </div>
-              <p className="truncate font-mono text-xs text-brand-700">{qrShortUrl(code.slug)}</p>
-              <p className="truncate text-xs text-muted-foreground">{destinationLabel(code)}</p>
-              <p className="text-xs text-muted-foreground">
-                <span className="font-semibold tabular-nums text-foreground">{code.scanCount}</span>{" "}
-                scans
-                {code.lastScannedAt
-                  ? ` · last ${new Date(code.lastScannedAt).toLocaleString("en-US", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}`
-                  : ""}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2 sm:justify-end">
-              <AdminButton variant="secondary" className="px-3 py-2 text-xs" onClick={() => void downloadPng(code.slug)}>
-                <Download className="h-3.5 w-3.5" />
-                PNG
-              </AdminButton>
-              <AdminButton variant="secondary" className="px-3 py-2 text-xs" onClick={() => void downloadSvg(code.slug)}>
-                <Download className="h-3.5 w-3.5" />
-                SVG
-              </AdminButton>
-              <AdminButton variant="secondary" className="px-3 py-2 text-xs" onClick={() => void copyLink(code.slug)}>
-                <Copy className="h-3.5 w-3.5" />
-                Link
-              </AdminButton>
-              <AdminButton
-                variant="secondary"
-                className="px-3 py-2 text-xs"
-                onClick={() => setDraft(draftFromRecord(code))}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Edit
-              </AdminButton>
-              <AdminButton variant="danger" className="px-2 py-2" onClick={() => void remove(code)}>
-                <Trash2 className="h-3.5 w-3.5" />
-              </AdminButton>
-            </div>
-          </li>
-        ))}
+              <div className="flex flex-wrap gap-2 sm:justify-end">
+                <AdminButton
+                  variant="secondary"
+                  className="px-3 py-2 text-xs"
+                  onClick={() => void downloadPng(qrShortUrl(code.slug), `klausway-qr-${code.slug}`)}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  PNG
+                </AdminButton>
+                <AdminButton
+                  variant="secondary"
+                  className="px-3 py-2 text-xs"
+                  onClick={() => void downloadSvg(qrShortUrl(code.slug), `klausway-qr-${code.slug}`)}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  SVG
+                </AdminButton>
+                {card ? (
+                  <>
+                    <AdminButton
+                      variant="secondary"
+                      className="px-3 py-2 text-xs"
+                      title="Contact details inside the QR — no website. Can't be edited after printing."
+                      onClick={() => void downloadPng(buildVCardFile(card), `klausway-vcard-${code.slug}-offline`)}
+                    >
+                      <WifiOff className="h-3.5 w-3.5" />
+                      Offline PNG
+                    </AdminButton>
+                    <AdminButton
+                      variant="secondary"
+                      className="px-3 py-2 text-xs"
+                      title="Contact details inside the QR — no website. Can't be edited after printing."
+                      onClick={() => void downloadSvg(buildVCardFile(card), `klausway-vcard-${code.slug}-offline`)}
+                    >
+                      <WifiOff className="h-3.5 w-3.5" />
+                      Offline SVG
+                    </AdminButton>
+                  </>
+                ) : null}
+                <AdminButton variant="secondary" className="px-3 py-2 text-xs" onClick={() => void copyLink(code.slug)}>
+                  <Copy className="h-3.5 w-3.5" />
+                  Link
+                </AdminButton>
+                <AdminButton
+                  variant="secondary"
+                  className="px-3 py-2 text-xs"
+                  onClick={() => setDraft(draftFromRecord(code))}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit
+                </AdminButton>
+                <AdminButton variant="danger" className="px-2 py-2" onClick={() => void remove(code)}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </AdminButton>
+              </div>
+            </li>
+            );
+        })}
       </ul>
     </div>
   );
