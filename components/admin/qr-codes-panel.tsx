@@ -296,8 +296,8 @@ export function QrCodesPanel({
             {draft.type === "vcard" ? (
               <div className="space-y-4 rounded-xl border border-black/10 bg-background/60 p-4">
                 <p className="text-xs text-muted-foreground">
-                  Scanning opens a contact card with a Save contact button. Edit these details any
-                  time — printed codes pick up the change.
+                  Scanning opens the phone’s Add to Contacts screen with these details. Edit them
+                  any time — printed codes pick up the change.
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {VCARD_FORM.map((input) => (

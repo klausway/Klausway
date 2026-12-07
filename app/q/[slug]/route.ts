@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { defaultQrCodes, isVCardDestination, qrCardPath } from "@/lib/qr";
+import { buildVCardFile, defaultQrCodes, readVCard, vCardFilename, type VCard } from "@/lib/qr";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +9,17 @@ function redirectTo(destination: string, request: Request) {
   const response = NextResponse.redirect(new URL(destination, request.url), 302);
   response.headers.set("Cache-Control", "no-store");
   return response;
+}
+
+/** Served inline so phones open their native Add to Contacts sheet straight from the scan. */
+function vCardResponse(card: VCard) {
+  return new NextResponse(buildVCardFile(card), {
+    headers: {
+      "Content-Type": "text/vcard; charset=utf-8",
+      "Content-Disposition": `inline; filename="${vCardFilename(card)}"`,
+      "Cache-Control": "no-store",
+    },
+  });
 }
 
 export async function GET(
@@ -26,10 +37,8 @@ export async function GET(
         where: { id: code.id },
         data: { scanCount: { increment: 1 }, lastScannedAt: new Date() },
       });
-      return redirectTo(
-        isVCardDestination(code.destination) ? qrCardPath(code.slug) : code.destination,
-        request,
-      );
+      const card = readVCard(code.destination);
+      return card ? vCardResponse(card) : redirectTo(code.destination, request);
     }
   } catch (error) {
     console.error("[qr redirect]", error);

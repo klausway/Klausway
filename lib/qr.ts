@@ -19,14 +19,6 @@ export function qrShortUrl(slug: string) {
   return `${getSiteUrl()}${QR_PATH_PREFIX}/${slug}/`;
 }
 
-export function qrCardPath(slug: string) {
-  return `${QR_PATH_PREFIX}/${slug}/card/`;
-}
-
-export function qrVCardPath(slug: string) {
-  return `${QR_PATH_PREFIX}/${slug}/vcf/`;
-}
-
 export type QrType = "link" | "vcard";
 
 export type VCard = {
