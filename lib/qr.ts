@@ -143,20 +143,34 @@ export type QrInput = {
   active: boolean;
 };
 
+export function slugify(value: string) {
+  return value
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/, "");
+}
+
+/** An empty `slug` in the result means "generate one" — only allowed when `slugOptional` is set. */
 export function parseQrInput(
   body: Record<string, unknown>,
+  { slugOptional = false } = {},
 ): { data: QrInput } | { error: string } {
   const slug = String(body.slug ?? "").trim().toLowerCase();
-  const name = String(body.name ?? "").trim();
+  let name = String(body.name ?? "").trim();
 
-  if (!SLUG_PATTERN.test(slug) || slug.length > 64) {
-    return { error: "Slug may only contain lowercase letters, numbers, and dashes." };
+  if (slug || !slugOptional) {
+    if (!SLUG_PATTERN.test(slug) || slug.length > 64) {
+      return { error: "Slug may only contain lowercase letters, numbers, and dashes." };
+    }
   }
-  if (!name) return { error: "Name is required." };
 
   let destination: string;
   if (body.type === "vcard") {
     const card = normalizeVCard((body.vcard ?? {}) as Record<string, unknown>);
+    name ||= vCardDisplayName(card);
     if (!card.firstName && !card.lastName && !card.organization) {
       return { error: "A contact needs a first name, last name, or company." };
     }
@@ -173,6 +187,7 @@ export function parseQrInput(
       return { error: "Destination must be a site path like /contact/ or a full https:// URL." };
     }
   }
+  if (!name) return { error: "Name is required." };
 
   return {
     data: { slug, name, destination, active: body.active !== false },

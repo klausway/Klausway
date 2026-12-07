@@ -131,7 +131,9 @@ function QrPreview({ slug, className }: { slug: string; className?: string }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={`QR code for ${qrShortUrl(slug)}`} className="h-full w-full" />
       ) : (
-        <span className="px-3 text-center text-xs text-muted-foreground">Enter a slug</span>
+        <span className="px-3 text-center text-xs text-muted-foreground">
+          QR code appears after you save
+        </span>
       )}
     </div>
   );
@@ -263,21 +265,27 @@ export function QrCodesPanel({
               ))}
             </div>
             <AdminField
-              label="Name"
+              label={draft.type === "vcard" ? "Name (optional)" : "Name"}
               hint={
                 draft.type === "vcard"
-                  ? "Internal label, e.g. Jim business card"
+                  ? "Internal label — leave blank to use the contact’s name"
                   : "Internal label, e.g. Trade show flyer"
               }
+              required={draft.type !== "vcard"}
               value={draft.name}
               onChange={(v) => setDraft({ ...draft, name: v })}
             />
             <AdminField
-              label="Slug"
-              hint={`Short link: ${qrShortUrl(draft.slug || "your-slug")}`}
+              label={editingExisting ? "Slug" : "Slug (optional)"}
+              hint={
+                draft.slug
+                  ? `Short link: ${qrShortUrl(draft.slug)}`
+                  : "Leave blank and we’ll create one from the name when you save"
+              }
+              required={editingExisting}
               value={draft.slug}
               onChange={(v) => setDraft({ ...draft, slug: v.toLowerCase() })}
-              placeholder="contact"
+              placeholder={editingExisting ? "contact" : "auto"}
             />
             {editingExisting && originalSlug && draft.slug !== originalSlug ? (
               <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800">
